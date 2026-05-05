@@ -1,0 +1,113 @@
+:Namespace Triangle
+⍝ Core triangle representation.
+⍝
+⍝ A "triangle" is an origin × development matrix of cumulative or incremental
+⍝ amounts.  Future (unobserved) cells are stored as ⎕NULL.  We keep the shape
+⍝ rectangular so vector primitives apply directly; the upper-right cells that
+⍝ would not yet be observed at the latest diagonal are masked.
+⍝
+⍝ Origin axis:  index 1 = oldest accident period.
+⍝ Development:  index 1 = first development period (lag 0).
+
+    ⎕IO ← 1 ⋄ ⎕ML ← 1
+
+    ∇ r ← New args;data;origins;devs;cur
+    ⍝ Constructor.  args is a namespace with .Data .Origins .Devs (.Cumulative)
+      r ← ⎕NS ⍬
+      data ← args.Data
+      origins ← args.Origins
+      devs ← args.Devs
+      cur ← 1                          ⍝ default: cumulative
+      :If 0≠⎕NC'args.Cumulative' ⋄ cur ← args.Cumulative ⋄ :EndIf
+      r.Data ← data
+      r.Origins ← origins
+      r.Devs ← devs
+      r.Cumulative ← cur
+      r.N ← ≢origins
+      r.M ← ≢devs
+      r.Latest ← LatestDiagonal r
+    ∇
+
+    ∇ d ← LatestDiagonal T;i;row;obs
+    ⍝ Returns the latest observed cumulative value per origin.
+    ⍝ Assumes the most recent diagonal lies on i+j = N+1 (square triangle).
+      d ← ⍬
+      :For i :In ⍳T.N
+          row ← T.Data[i;]
+          obs ← (×/⍴row)⌊T.N-i+2          ⍝ # observed lags for origin i
+          d ,← row[obs]
+      :EndFor
+    ∇
+
+    ∇ I ← ToIncremental T;D;i;j
+    ⍝ Convert cumulative triangle to incremental.  First column is preserved.
+      :If ~T.Cumulative ⋄ I ← T ⋄ →0 ⋄ :EndIf
+      D ← T.Data
+      I ← ⎕NS ⍬
+      I.Data ← D
+      I.Data[;1+⍳T.M-1] ← D[;1+⍳T.M-1] - D[;⍳T.M-1]
+      I.Origins ← T.Origins ⋄ I.Devs ← T.Devs
+      I.Cumulative ← 0
+      I.N ← T.N ⋄ I.M ← T.M
+      I.Latest ← LatestDiagonal I
+    ∇
+
+    ∇ C ← ToCumulative T;i
+    ⍝ Convert incremental triangle to cumulative (running row-wise sum,
+    ⍝ skipping ⎕NULL cells in the un-observed corner).
+      :If T.Cumulative ⋄ C ← T ⋄ →0 ⋄ :EndIf
+      C ← ⎕NS ⍬
+      C.Origins ← T.Origins ⋄ C.Devs ← T.Devs
+      C.N ← T.N ⋄ C.M ← T.M
+      C.Cumulative ← 1
+      C.Data ← +\T.Data                  ⍝ ⎕NULL propagates; we mask later
+      C.Latest ← LatestDiagonal C
+    ∇
+
+    ∇ M ← Mask T;i;j;m
+    ⍝ Boolean mask of observed (lower-left) cells.
+      m ← (T.N,T.M)⍴0
+      :For i :In ⍳T.N
+          :For j :In ⍳T.M
+              :If (i+j) ≤ T.N+1 ⋄ m[i;j] ← 1 ⋄ :EndIf
+          :EndFor
+      :EndFor
+      M ← m
+    ∇
+
+    ∇ s ← Summary T;m
+    ⍝ Quick text dump for ⎕SE display.
+      m ← Mask T
+      s ← ''
+      s ,← 'Triangle: ',(⍕T.N),' origins × ',(⍕T.M),' developments',⎕UCS 10
+      s ,← 'Cumulative: ',(⍕T.Cumulative),⎕UCS 10
+      s ,← 'Observed cells: ',(⍕+/,m),⎕UCS 10
+      s ,← 'Latest diagonal sum: ',⍕+/T.Latest
+    ∇
+
+    ∇ T2 ← Trim (T n);keep
+    ⍝ Drop the n oldest origin periods (e.g. for 10-year tail trims).
+      keep ← n↓⍳T.N
+      T2 ← ⎕NS ⍬
+      T2.Data ← T.Data[keep;]
+      T2.Origins ← T.Origins[keep]
+      T2.Devs ← T.Devs
+      T2.Cumulative ← T.Cumulative
+      T2.N ← ≢keep ⋄ T2.M ← T.M
+      T2.Latest ← LatestDiagonal T2
+    ∇
+
+    ∇ T2 ← Pad (T extra);ed;nd
+    ⍝ Right-pad development axis with `extra` future lags filled with ⎕NULL.
+      nd ← T.M + extra
+      T2 ← ⎕NS ⍬
+      T2.Data ← (T.N,nd)⍴⎕NULL
+      T2.Data[;⍳T.M] ← T.Data
+      T2.Origins ← T.Origins
+      T2.Devs ← T.Devs , (⊃⌽T.Devs) + ⍳extra
+      T2.Cumulative ← T.Cumulative
+      T2.N ← T.N ⋄ T2.M ← nd
+      T2.Latest ← T.Latest
+    ∇
+
+:EndNamespace

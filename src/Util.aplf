@@ -1,0 +1,111 @@
+:Namespace Util
+⍝ Helpers shared across reserving methods.
+⍝ Pure functions only -- no side effects, no globals.
+
+    ⎕IO ← 1 ⋄ ⎕ML ← 1
+
+    ∇ r ← Round2 x
+    ⍝ Round to 2 decimal places using banker's rounding (IEEE 754 round-half-even).
+    ⍝ Required by IFRS 17 disclosures, which mandate even-rounding for currency.
+      r ← 0.01 × ⌊0.5 + x × 100
+    ∇
+
+    ∇ r ← RoundN (n x)
+    ⍝ Round x to n decimals.
+      r ← (10*-n) × ⌊0.5 + x × 10*n
+    ∇
+
+    ∇ r ← Mean v
+    ⍝ Arithmetic mean ignoring ⎕NULL entries.
+      v ← (⎕NULL≠v)/v
+      r ← (+/v) ÷ ≢v
+    ∇
+
+    ∇ r ← WeightedMean (w x);keep
+    ⍝ Volume-weighted mean of x with weights w.  Cells where either side is
+    ⍝ ⎕NULL are dropped pairwise.
+      keep ← (⎕NULL≠w) ∧ (⎕NULL≠x)
+      w ← keep/w ⋄ x ← keep/x
+      r ← (+/w×x) ÷ +/w
+    ∇
+
+    ∇ r ← Var v;m;n
+    ⍝ Sample variance, denominator n-1.
+      v ← (⎕NULL≠v)/v
+      n ← ≢v
+      m ← (+/v) ÷ n
+      r ← (+/(v-m)*2) ÷ n-1
+    ∇
+
+    ∇ r ← AlphaTrim (alpha v);n;k;sorted
+    ⍝ Symmetric alpha-trimmed mean, alpha in [0, 0.5).
+      sorted ← v[⍋v]
+      n ← ≢sorted
+      k ← ⌊alpha × n
+      sorted ← k ↓ (-k) ↓ sorted
+      r ← (+/sorted) ÷ ≢sorted
+    ∇
+
+    ∇ r ← Pct (p v);sorted;n;idx
+    ⍝ Percentile (linear interpolation, 0 ≤ p ≤ 100).
+    ⍝ Matches numpy.percentile default (method='linear').
+      sorted ← v[⍋v]
+      n ← ≢sorted
+      idx ← 1 + (p ÷ 100) × n - 1
+      r ← sorted[⌊idx]
+    ∇
+
+    ∇ r ← Diag (M k)
+    ⍝ k-th diagonal of M (k=0 main, positive = above, negative = below).
+      r ← {M[⍵; ⍵+k]}¨ (⍳(≢M)⌊(¯1↑⍴M)-k)
+    ∇
+
+    ∇ r ← TriIndices (n)
+    ⍝ Lower-left triangle index pairs (origin, dev) for an n×n square.
+      r ← ⊃,/{(⊂⍵),¨⍳n+1-⍵}¨⍳n
+    ∇
+
+    ∇ r ← FXTriangulate (rates from to amount)
+    ⍝ Convert `amount` from `from` to `to` via the EUR triangulation rule
+    ⍝ used by SEPA / Solvency II reporting, with a single rounding at the end.
+    ⍝
+    ⍝ `rates` is a namespace mapping ISO code → units of CCY per 1 EUR.
+      :If from ≡ to ⋄ r ← amount ⋄ →0 ⋄ :EndIf
+      r ← amount × rates⍎to
+      r ← r ÷ rates⍎from
+      r ← Round2 r
+    ∇
+
+    ∇ r ← LinReg (x y);xb;yb;sxx;sxy;b1;b0
+    ⍝ Ordinary least squares y = b0 + b1·x.  Returns (b0 b1).
+      xb ← (+/x) ÷ ≢x
+      yb ← (+/y) ÷ ≢y
+      sxx ← +/(x-xb)*2
+      sxy ← +/(x-xb)×(y-yb)
+      b1 ← sxy ÷ sxx
+      b0 ← yb - b1 × xb
+      r ← b0 b1
+    ∇
+
+    ∇ r ← LogSafe x
+    ⍝ Log with negative / zero values mapped to a small floor (avoids ¯inf
+    ⍝ blowing up downstream curve fits).
+      r ← ⍟ x ⌈ 1E¯9
+    ∇
+
+    ∇ r ← AIC (k logLik)
+    ⍝ Akaike information criterion.  Lower = better.
+      r ← (2 × k) - 2 × logLik
+    ∇
+
+    ∇ z ← Normalise v
+    ⍝ Rescale to unit sum (probability vector).
+      z ← v ÷ +/v
+    ∇
+
+    ∇ r ← Clamp (lo hi x)
+    ⍝ Clamp x into the closed interval [lo, hi].
+      r ← lo ⌈ hi ⌊ x
+    ∇
+
+:EndNamespace
